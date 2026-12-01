@@ -10,7 +10,7 @@ declare global {
 }
 
 /** Pixel principal, inicializado já no <head> pelo código oficial do Meta (ver __root.tsx). */
-export const META_PIXEL_ID = "2456602311535795";
+export const META_PIXEL_ID = "4494537674167854";
 
 const inited = new Set<string>();
 /** Só envia eventos depois que o pixel do /admin também foi iniciado (senão ele perde os eventos). */
