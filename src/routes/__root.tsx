@@ -131,8 +131,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       {
         type: "text/javascript",
-        // Pixel UTMify (pixelId 6ac844a777053e5bf3b5bf19) só na loja BR — não carrega em /uk, /de e /mx
-        children: `(function(){var seg=location.pathname.split("/")[1];if(seg==="uk"||seg==="de"||seg==="mx")return;if(document.querySelector('script[src*="cdn.utmify.com.br/scripts/pixel/pixel.js"]'))return;window.pixelId="6ac844a777053e5bf3b5bf19";var s=document.createElement("script");s.src="https://cdn.utmify.com.br/scripts/pixel/pixel.js";s.async=true;s.defer=true;(document.head||document.documentElement).appendChild(s);})();`,
+        // Pixel UTMify (pixelId 6b10d84273ae462d2ab15fd1) só na loja BR — não carrega em /uk, /de e /mx
+        children: `(function(){var seg=location.pathname.split("/")[1];if(seg==="uk"||seg==="de"||seg==="mx")return;if(document.querySelector('script[src*="cdn.utmify.com.br/scripts/pixel/pixel.js"]'))return;window.pixelId="6b10d84273ae462d2ab15fd1";var s=document.createElement("script");s.src="https://cdn.utmify.com.br/scripts/pixel/pixel.js";s.async=true;s.defer=true;(document.head||document.documentElement).appendChild(s);})();`,
       },
     ],
   }),
