@@ -9,18 +9,30 @@ declare global {
   }
 }
 
-/** Pixel principal, inicializado já no <head> pelo código oficial do Meta (ver __root.tsx). */
+/** Pixel principal, carregado somente depois de consultar o interruptor do painel. */
 export const META_PIXEL_ID = "4494537674167854";
 
 const inited = new Set<string>();
 /** Só envia eventos depois que o pixel do /admin também foi iniciado (senão ele perde os eventos). */
 let configDone = false;
-if (typeof window !== "undefined") {
-  setTimeout(() => {
-    if (!configDone) loadMetaPixel(META_PIXEL_ID);
-  }, 4000);
-}
+let enabled: boolean | null = null;
 const pending: Array<() => void> = [];
+
+export function configureMetaPixel(active: boolean, pixelId?: string | null) {
+  enabled = active;
+  if (!active) {
+    configDone = true;
+    pending.length = 0;
+    pageViewPath = null;
+    window.fbq?.("consent", "revoke");
+    return;
+  }
+  window.fbq?.("consent", "grant");
+  loadMetaPixel(META_PIXEL_ID);
+  if (pixelId && pixelId !== META_PIXEL_ID) loadMetaPixel(pixelId);
+  configDone = true;
+  flush();
+}
 
 function fbqReady() {
   return typeof window !== "undefined" && typeof window.fbq === "function";
@@ -38,7 +50,7 @@ function syncFromHead() {
  * inicializado junto. Nunca chama "init" duas vezes para o mesmo ID (evita duplicar eventos).
  */
 export function loadMetaPixel(pixelId: string) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || enabled !== true || window.location.pathname.startsWith("/admin")) return;
   syncFromHead();
   if (!fbqReady()) {
     // Fallback (código do <head> bloqueado): cria o fbq padrão do Meta.
@@ -59,11 +71,9 @@ export function loadMetaPixel(pixelId: string) {
     document.head.appendChild(s);
   }
   if (!inited.has(pixelId)) {
-    window.fbq!("init", pixelId);
+    window.fbq?.("init", pixelId);
     inited.add(pixelId);
   }
-  configDone = true;
-  flush();
 }
 
 /** Página que já recebeu o PageView: os outros eventos só saem depois dele, na mesma página. */
@@ -103,7 +113,7 @@ export function metaTrack(
   routePath?: string,
   tries = 40,
 ) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || enabled === false || window.location.pathname.startsWith("/admin")) return;
   if (
     eventName === "PageView" &&
     routePath &&
@@ -167,7 +177,7 @@ export function metaPurchaseBrowser(
   contentName?: string,
   upsell = false,
 ) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || enabled === false || window.location.pathname.startsWith("/admin")) return;
   syncFromHead();
   if (!isMetaReady()) {
     pending.push(() => metaPurchaseBrowser(orderId, value, contentName, upsell));
@@ -193,5 +203,5 @@ export function getMetaCookies() {
 
 /** Estado de inicialização (para hooks aguardarem o pixel). */
 export function isMetaReady() {
-  return configDone && fbqReady() && inited.size > 0;
+  return enabled === true && configDone && fbqReady() && inited.size > 0;
 }

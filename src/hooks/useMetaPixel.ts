@@ -1,19 +1,29 @@
 import { useEffect } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { getMetaPixelId } from "@/lib/meta.functions";
-import { META_PIXEL_ID, loadMetaPixel, metaTrack } from "@/lib/meta-pixel";
+import { configureMetaPixel, metaTrack } from "@/lib/meta-pixel";
 
 /** Carrega o pixel com o ID salvo no /admin e envia PageView a cada troca de página. */
 export function useMetaPixel() {
   const path = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
-    getMetaPixelId()
-      .then((r) => {
-        loadMetaPixel(r.pixelId || META_PIXEL_ID);
-      })
-      .catch(() => loadMetaPixel(META_PIXEL_ID));
-  }, []);
+    if (path.startsWith("/admin")) return;
+    let canceled = false;
+    const refresh = () => {
+      void getMetaPixelId()
+        .then((r) => {
+          if (!canceled) {
+            configureMetaPixel(r.enabled, r.pixelId);
+            if (r.enabled) metaTrack("PageView", undefined, path);
+          }
+        })
+        .catch(() => { if (!canceled) configureMetaPixel(false); });
+    };
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => { canceled = true; clearInterval(timer); };
+  }, [path]);
 
   useEffect(() => {
     if (path.startsWith("/admin")) return;

@@ -5,6 +5,7 @@
 - [x] Integração Legacy Ecom com Pix, cartão, 3DS, webhook e upsell no mesmo cartão.
 - [x] Gateway Pix Wappi.
 - [x] Interruptor do envio de pedidos pagos à RastroCode, desligado por padrão.
+- [x] Botão para ativar/desativar Meta no painel, interrompendo navegador e API de Conversões sem apagar configurações.
 
 ## Correção do cartão Legacy (26/11)
 

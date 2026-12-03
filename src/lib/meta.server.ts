@@ -1,19 +1,30 @@
 // Meta Conversions API (servidor). Nunca lança: falha no Meta não quebra a loja.
 import { createHash } from "crypto";
+import { isMetaEnabled } from "./meta-settings";
 
-export type MetaConfig = { pixelId: string | null; accessToken: string | null; testCode: string | null };
+export type MetaConfig = { enabled: boolean; pixelId: string | null; accessToken: string | null; testCode: string | null };
 
-const KEYS = ["meta_pixel_id", "meta_access_token", "meta_test_code"] as const;
+const KEYS = ["meta_pixel_id", "meta_access_token", "meta_test_code", "meta_enabled"] as const;
 
 export async function getMetaConfig(): Promise<MetaConfig> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin.from("private_settings").select("key,value").in("key", [...KEYS]);
+  const { data, error } = await supabaseAdmin.from("private_settings").select("key,value").in("key", [...KEYS]);
+  if (error) throw new Error("Não foi possível carregar a configuração do Meta");
   const m = new Map((data ?? []).map((r) => [r.key, r.value]));
   return {
+    enabled: isMetaEnabled(m.get("meta_enabled")),
     pixelId: m.get("meta_pixel_id") || null,
     accessToken: m.get("meta_access_token") || null,
     testCode: m.get("meta_test_code") || null,
   };
+}
+
+export async function setMetaEnabled(enabled: boolean) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { error } = await supabaseAdmin.from("private_settings").upsert({
+    key: "meta_enabled", value: String(enabled), updated_at: new Date().toISOString(),
+  });
+  if (error) throw new Error("Não foi possível alterar o pixel do Meta");
 }
 
 export async function saveMetaConfig(c: { pixelId: string; accessToken?: string; testCode: string }) {
@@ -50,9 +61,10 @@ export type CapiEvent = {
   customData?: Record<string, unknown>;
 };
 
-export async function sendCapiEvent(ev: CapiEvent): Promise<{ ok: boolean; error?: string }> {
+export async function sendCapiEvent(ev: CapiEvent): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   try {
     const cfg = await getMetaConfig();
+    if (!cfg.enabled) return { ok: true, skipped: true };
     if (!cfg.pixelId || !cfg.accessToken) return { ok: false, error: "Pixel ou token não configurado" };
     const u = ev.user;
     const [fn, ...rest] = (u.name ?? "").trim().split(/\s+/);

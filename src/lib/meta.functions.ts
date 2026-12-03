@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { getMetaConfig, saveMetaConfig, sendCapiEvent } from "./meta.server";
+import { getMetaConfig, saveMetaConfig, sendCapiEvent, setMetaEnabled } from "./meta.server";
 
 function assertAdmin(password: string) {
   if (password !== process.env["ADMIN_PASSWORD"]) throw new Error("Não autorizado");
@@ -17,7 +17,7 @@ function reqMeta() {
 /** Público: só o ID do pixel (nunca o token). */
 export const getMetaPixelId = createServerFn({ method: "GET" }).handler(async () => {
   const c = await getMetaConfig().catch(() => null);
-  return { pixelId: c?.pixelId ?? null };
+  return { pixelId: c?.pixelId ?? null, enabled: c?.enabled ?? false };
 });
 
 export const getMetaAdmin = createServerFn({ method: "POST" })
@@ -26,11 +26,20 @@ export const getMetaAdmin = createServerFn({ method: "POST" })
     assertAdmin(data.password);
     const c = await getMetaConfig();
     return {
+      enabled: c.enabled,
       pixelId: c.pixelId ?? "",
       testCode: c.testCode ?? "",
       hasToken: Boolean(c.accessToken),
       tokenHint: c.accessToken ? `••••${c.accessToken.slice(-4)}` : "",
     };
+  });
+
+export const toggleMetaAdmin = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ password: z.string().min(1).max(200), enabled: z.boolean() }).parse(d))
+  .handler(async ({ data }) => {
+    assertAdmin(data.password);
+    await setMetaEnabled(data.enabled);
+    return { enabled: data.enabled };
   });
 
 export const saveMetaAdmin = createServerFn({ method: "POST" })
@@ -54,6 +63,8 @@ export const testMetaAdmin = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => z.object({ password: z.string().min(1).max(200) }).parse(d))
   .handler(async ({ data }) => {
     assertAdmin(data.password);
+    const config = await getMetaConfig();
+    if (!config.enabled) return { ok: false, error: "Pixel do Meta desativado" };
     // Teste = compra paga (Purchase), igual ao que é enviado quando o Pix cai.
     return sendCapiEvent({
       eventName: "Purchase",

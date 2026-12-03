@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Target } from "lucide-react";
+import { Target, Power } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { getMetaAdmin, saveMetaAdmin, testMetaAdmin } from "@/lib/meta.functions";
+import { getMetaAdmin, saveMetaAdmin, testMetaAdmin, toggleMetaAdmin } from "@/lib/meta.functions";
 
 export interface MetaPixelCardProps {
   password: string;
@@ -15,6 +15,8 @@ export function MetaPixelCard({ password }: MetaPixelCardProps) {
   const loadFn = useServerFn(getMetaAdmin);
   const saveFn = useServerFn(saveMetaAdmin);
   const testFn = useServerFn(testMetaAdmin);
+  const toggleFn = useServerFn(toggleMetaAdmin);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
   const [pixelId, setPixelId] = useState("");
   const [token, setToken] = useState("");
   const [testCode, setTestCode] = useState("");
@@ -26,6 +28,7 @@ export function MetaPixelCard({ password }: MetaPixelCardProps) {
     if (!password) return;
     loadFn({ data: { password } })
       .then((r) => {
+        setEnabled(r.enabled);
         setPixelId(r.pixelId);
         setTestCode(r.testCode);
         setTokenHint(r.tokenHint);
@@ -62,9 +65,24 @@ export function MetaPixelCard({ password }: MetaPixelCardProps) {
     }
   };
 
+  const toggle = async () => {
+    if (enabled === null) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await toggleFn({ data: { password, enabled: !enabled } });
+      setEnabled(r.enabled);
+      setMsg(r.enabled ? "Pixel do Meta ativado." : "Pixel do Meta desativado.");
+    } catch {
+      setMsg("Não foi possível alterar. Tente novamente.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card className="mt-3 p-5">
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <Target className="w-5 h-5 text-muted-foreground" aria-hidden />
         <div>
           <div className="font-medium">Pixel do Meta (Facebook/Instagram)</div>
@@ -72,6 +90,11 @@ export function MetaPixelCard({ password }: MetaPixelCardProps) {
             Rastreia pelo navegador e pelo servidor (API de Conversões), sem contar em dobro.
           </div>
         </div>
+        <Button type="button" size="sm" variant="outline" className="ml-auto" disabled={busy || enabled === null} onClick={toggle} aria-pressed={enabled === true}>
+          <Power className="h-4 w-4" aria-hidden />
+          {enabled === null ? "Carregando…" : enabled ? "Desativar pixel Meta" : "Ativar pixel Meta"}
+        </Button>
+        {enabled !== null && <span className="w-full text-xs text-muted-foreground">{enabled ? "Ativado" : "Desativado"}</span>}
       </div>
       <form onSubmit={save} className="grid gap-3 md:grid-cols-3">
         <label className="text-xs text-muted-foreground space-y-1">
@@ -88,7 +111,7 @@ export function MetaPixelCard({ password }: MetaPixelCardProps) {
         </label>
         <div className="md:col-span-3 flex flex-wrap items-center gap-3">
           <Button type="submit" size="sm" disabled={busy || !pixelId}>Salvar</Button>
-          <Button type="button" size="sm" variant="outline" disabled={busy || !tokenHint} onClick={test}>Enviar teste</Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy || !tokenHint || enabled !== true} onClick={test}>Enviar teste</Button>
           {msg && <span className="text-xs text-foreground">{msg}</span>}
         </div>
       </form>
