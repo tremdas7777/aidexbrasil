@@ -15,3 +15,10 @@
 - [x] Testar regras localmente, conferir a tela e verificar o build; não publicar.
 - [x] Corrigir recusa 400 da Legacy: "installments" fora do cartão (27/11).
 - [ ] Validar uma aprovação e uma recusa por CVV no sandbox da Legacy — bloqueado porque não há chave sandbox; não usar produção.
+
+## UTMfy (10/12)
+
+- [x] Conferir documentação e diagnóstico dos pedidos de produção.
+- [x] Corrigir envio pendente/pago, segurança do token e retry sem duplicar valores.
+- [x] Validar o pedido pendente já existente, sem criar cobrança ou concluir pagamento: HTTP 200, status pending e paid_reported_at vazio.
+- [ ] Confirmar exibição em Pedidos no perfil AiDEX da UTMfy — depende da confirmação do usuário, pois não há acesso ao painel externo.

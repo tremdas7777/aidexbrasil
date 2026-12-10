@@ -13,17 +13,12 @@ function assertAdmin(password: string) {
   if (password !== process.env["ADMIN_PASSWORD"]) throw new Error("Não autorizado");
 }
 
-function mask(token: string): string {
-  if (token.length <= 8) return "••••";
-  return `${token.slice(0, 4)}••••${token.slice(-4)}`;
-}
-
 export const getUtmifyStatus = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => pw.parse(d))
   .handler(async ({ data }) => {
     assertAdmin(data.password);
     const token = await getUtmifyToken();
-    return { configured: Boolean(token), maskedToken: token ? mask(token) : null };
+    return { configured: Boolean(token) };
   });
 
 export const saveUtmifyTokenFn = createServerFn({ method: "POST" })
@@ -66,4 +61,22 @@ export const sendUtmifyTest = createServerFn({ method: "POST" })
       amountCents: 44730,
       utm: { utm_source: "teste" },
     });
+  });
+
+/** Reenvia apenas um pedido pendente existente: não cria nem aprova cobrança. */
+export const resendUtmifyPending = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => pw.extend({ orderId: z.string().min(1).max(150) }).parse(d))
+  .handler(async ({ data }) => {
+    assertAdmin(data.password);
+    const { getOrder, reportPendingToUtmify } = await import("./pix-orders.server");
+    const o = await getOrder(data.orderId);
+    if (!o || !["pending", "waiting_payment", "processing"].includes(o.status) || o.customer.upsellOf || o.customer.testOf)
+      throw new Error("Selecione um pedido principal pendente existente.");
+    await reportPendingToUtmify({ id: o.id, amountCents: o.amount_cents, customer: o.customer,
+      bundleId: o.bundle_id, bundleName: o.bundle_name, utm: o.utm ?? {}, createdAt: Date.now() });
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row } = await supabaseAdmin.from("pix_orders").select("report_result").eq("id", o.id).maybeSingle();
+    const report = row?.report_result as { utmifyPending?: { ok?: boolean; status?: number; error?: string } } | null;
+    const r = report?.utmifyPending;
+    return { ok: r?.ok === true, status: r?.status ?? null, error: r?.error ?? null };
   });

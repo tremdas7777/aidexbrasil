@@ -82,6 +82,13 @@ export async function saveOrderStrict(o: SaveOrderInput): Promise<void> {
     ...(o.reportResult ? { report_result: o.reportResult } : {}),
   });
   if (error) throw new Error(`Não foi possível guardar o pedido: ${error.message}`);
+  if (!isPaidStatus(o.status ?? "waiting_payment") && !isFailedPaymentStatus(o.status ?? "waiting_payment") && !o.customer.testOf) {
+    try {
+      await reportPendingToUtmify({ ...o, createdAt: o.createdAt ?? Date.now() });
+    } catch {
+      console.error("UTMify pending delivery unavailable; order persisted");
+    }
+  }
 }
 
 export async function saveOrder(o: SaveOrderInput): Promise<void> {
@@ -147,12 +154,17 @@ export async function reportPendingToUtmify(o: {
   createdAt: number;
 }): Promise<void> {
   // Upsell não vira pedido próprio na UTMify: quando pago, soma no pedido principal (sendUtmifyMainOrder).
-  if (o.customer.upsellOf) return;
+  if (o.customer.upsellOf || o.customer.testOf) return;
+  const db = await admin();
+  const { data: stored } = await db.from("pix_orders").select("status,created_at,report_result").eq("id", o.id).maybeSingle();
+  if (!stored || isPaidStatus(stored.status) || isFailedPaymentStatus(stored.status)) return;
+  const previous = (stored.report_result ?? {}) as Record<string, unknown>;
+  if ((previous['utmifyPending'] as { ok?: boolean } | undefined)?.ok) return;
   const r = await sendUtmifyOrder({
     orderId: o.id,
     status: "waiting_payment",
     // A UTMify exige a MESMA data de criação no envio pendente e no pago.
-    createdAt: o.createdAt,
+    createdAt: new Date(stored.created_at).getTime(),
     approvedAt: null,
     customer: {
       name: o.customer.name,
@@ -162,7 +174,7 @@ export async function reportPendingToUtmify(o: {
       ip: o.ip ?? null,
     },
     products: [
-      { id: o.bundleId, name: `Glycom G7 CGM - ${o.bundleName}`, priceInCents: o.amountCents },
+      { id: o.bundleId, name: `AiDEX G7 CGM - ${o.bundleName}`, priceInCents: o.amountCents },
     ],
     amountCents: o.amountCents,
     utm: o.utm ?? {},
@@ -171,11 +183,11 @@ export async function reportPendingToUtmify(o: {
   if (!r.ok) console.error("UTMify pending failed", o.id, r.error);
   // Guarda a resposta no pedido para aparecer no admin (seção Técnico).
   try {
-    const db = await admin();
     await db
       .from("pix_orders")
-      .update({ report_result: { utmifyPending: { ...r, at: new Date().toISOString() } } })
+      .update({ report_result: { ...previous, utmifyPending: { ...r, at: new Date().toISOString() } } })
       .eq("id", o.id)
+      .neq("status", "paid")
       .is("paid_reported_at", null);
   } catch (e) {
     console.error("UTMify pending save failed", e);
@@ -234,22 +246,22 @@ export async function syncOrderStatus(id: string, status: string): Promise<void>
 async function sendUtmifyMainOrder(mainId: string) {
   const db = await admin();
   const { data: main } = await db.from("pix_orders").select("*").eq("id", mainId).maybeSingle();
-  if (!main) return { ok: false, error: "Pedido principal não encontrado" };
+  if (!main || !isPaidStatus(main.status)) return { ok: false, error: "Pedido principal não confirmado como pago" };
   const { data: ups } = await db
     .from("pix_orders")
     .select("*")
     .eq("customer->>upsellOf", mainId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true }).limit(100);
   const paidUpsells = ((ups ?? []) as StoredOrder[]).filter((u) => isPaidStatus(u.status));
   const c = main.customer as StoredCustomer;
   const products = [
     {
       id: main.bundle_id,
-      name: `Glycom G7 CGM - ${main.bundle_name}`,
+      name: `AiDEX G7 CGM - ${main.bundle_name}`,
       priceInCents: main.amount_cents,
     },
     ...paidUpsells.map((u) => ({
-      id: `upsell-${(u.customer.upsellItems ?? ["kit"]).join("-")}`,
+      id: `upsell-${u.id}`,
       name: u.bundle_name,
       priceInCents: u.amount_cents,
     })),

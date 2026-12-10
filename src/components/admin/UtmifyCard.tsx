@@ -9,6 +9,7 @@ import {
   getUtmifyStatus,
   saveUtmifyTokenFn,
   sendUtmifyTest,
+  resendUtmifyPending,
 } from "@/lib/utmify.functions";
 
 export interface UtmifyCardProps {
@@ -21,9 +22,10 @@ export function UtmifyCard({ password }: UtmifyCardProps) {
   const testFn = useServerFn(sendUtmifyTest);
   const saveFn = useServerFn(saveUtmifyTokenFn);
   const deleteFn = useServerFn(deleteUtmifyTokenFn);
+  const resendFn = useServerFn(resendUtmifyPending);
+  const [orderId, setOrderId] = useState("");
 
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [maskedToken, setMaskedToken] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -34,7 +36,6 @@ export function UtmifyCard({ password }: UtmifyCardProps) {
     statusFn({ data: { password } })
       .then((r) => {
         setConfigured(r.configured);
-        setMaskedToken(r.maskedToken);
       })
       .catch(() => setConfigured(false));
 
@@ -147,10 +148,18 @@ export function UtmifyCard({ password }: UtmifyCardProps) {
         <span className="text-muted-foreground">
           {configured === null ? "…" : configured ? "Conectada" : "Sem token"}
         </span>
-        {maskedToken && (
-          <span className="font-mono text-muted-foreground">Token atual: {maskedToken}</span>
-        )}
         {msg && <span className="text-foreground">{msg}</span>}
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input aria-label="ID do pedido pendente" placeholder="ID do pedido pendente existente" value={orderId} onChange={(e) => setOrderId(e.target.value)} />
+        <Button variant="outline" disabled={!configured || testing || !orderId.trim()} onClick={async () => {
+          setTesting(true); setMsg(null);
+          try {
+            const r = await resendFn({ data: { password, orderId: orderId.trim() } });
+            setMsg(r.ok ? `Pedido pendente aceito pela UTMfy (HTTP ${r.status}). Nenhum pagamento realizado.` : `Envio recusado (HTTP ${r.status ?? "?"}): ${r.error ?? "sem confirmação"}`);
+          } catch { setMsg("Não foi possível reenviar esse pedido pendente."); }
+          finally { setTesting(false); }
+        }}>Reenviar pedido pendente</Button>
       </div>
     </Card>
   );
