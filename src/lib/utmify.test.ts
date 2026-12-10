@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { sendUtmifyRequest, type UtmifyOrder } from "./utmify.server";
+import { sendUtmifyRequest, utmifyTestOnly, type UtmifyOrder } from "./utmify.server";
 
 const order: UtmifyOrder = {
   orderId: "existing-order-30", status: "waiting_payment", createdAt: 1796877700098,
@@ -9,6 +9,12 @@ const order: UtmifyOrder = {
 };
 
 describe("UTMfy orders", () => {
+  it("allows saving a pending test without marking a paid sale", () => {
+    assert.equal(utmifyTestOnly("waiting_payment", true), false);
+  });
+  it("rejects registering a fake paid sale", () => {
+    assert.throws(() => utmifyTestOnly("paid", true), /Só é permitido registrar teste pendente/);
+  });
   it("sends an unpaid order in BRL without an approval date or test-only flag", async () => {
     let payload: Record<string, unknown> = {};
     const request: typeof fetch = async (url, init) => {

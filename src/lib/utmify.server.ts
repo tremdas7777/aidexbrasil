@@ -124,3 +124,9 @@ export function redactUtmifyError(body: string): string {
   if (/products|planId|planName/i.test(body)) return "UTMfy recusou os itens do pedido";
   return "Pedido recusado pela UTMfy; confira os campos e a credencial";
 }
+
+/** Testes persistidos nunca podem simular uma venda paga. */
+export function utmifyTestOnly(status: "paid" | "waiting_payment", registerPending: boolean): boolean {
+  if (registerPending && status !== "waiting_payment") throw new Error("Só é permitido registrar teste pendente.");
+  return !registerPending;
+}

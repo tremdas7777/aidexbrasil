@@ -75,14 +75,15 @@ export function UtmifyCard({ password }: UtmifyCardProps) {
     }
   };
 
-  const runTest = async (status: "paid" | "waiting_payment") => {
+  const runTest = async (status: "paid" | "waiting_payment", registerPending = false) => {
     setTesting(true);
     setMsg(null);
     try {
-      const r = await testFn({ data: { password, status } });
+      const r = await testFn({ data: { password, status, registerPending } });
       setMsg(
         r.ok
-          ? `Conexão OK: a UTMify aceitou o formato de pedido ${status === "paid" ? "pago" : "pendente"}. (Enviado como teste — não entra nas vendas.)`
+          ? registerPending ? `Pedido ${r.orderId} aceito pela UTMfy (HTTP ${r.status}) como pendente. Sem cobrança ou compra no pixel.`
+          : `Conexão OK: a UTMify aceitou o formato de pedido ${status === "paid" ? "pago" : "pendente"}. (Enviado como teste — não entra nas vendas.)`
           : `A UTMify recusou (HTTP ${r.status ?? "?"}): ${r.error ?? "sem detalhes"}`,
       );
     } catch {
@@ -114,7 +115,7 @@ export function UtmifyCard({ password }: UtmifyCardProps) {
           onChange={(e) => setToken(e.target.value)}
           className="sm:max-w-sm"
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={!token.trim() || saving} onClick={save}>
             {saving ? "Salvando…" : "Salvar"}
           </Button>
@@ -141,6 +142,9 @@ export function UtmifyCard({ password }: UtmifyCardProps) {
             onClick={() => runTest("waiting_payment")}
           >
             {testing ? "Testando…" : "Testar conexão (pendente)"}
+          </Button>
+          <Button size="sm" variant="outline" disabled={!configured || testing} onClick={() => runTest("waiting_payment", true)}>
+            Registrar teste pendente
           </Button>
         </div>
       </div>

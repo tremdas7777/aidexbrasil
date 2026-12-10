@@ -5,7 +5,9 @@ import {
   getUtmifyToken,
   saveUtmifyToken,
   sendUtmifyOrder,
+  utmifyTestOnly,
 } from "./utmify.server";
+import { getBundle } from "./bundles";
 
 const pw = z.object({ password: z.string().min(1).max(200) });
 
@@ -39,15 +41,17 @@ export const deleteUtmifyTokenFn = createServerFn({ method: "POST" })
 
 export const sendUtmifyTest = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
-    pw.extend({ status: z.enum(["paid", "waiting_payment"]).default("paid") }).parse(d),
+    pw.extend({ status: z.enum(["paid", "waiting_payment"]).default("paid"), registerPending: z.boolean().default(false) }).parse(d),
   )
   .handler(async ({ data }) => {
     assertAdmin(data.password);
     const pending = data.status === "waiting_payment";
-    // isTest: a UTMify valida token e formato, mas o pedido NÃO entra nas vendas nem na contabilidade.
-    return sendUtmifyOrder({
-      isTest: true,
-      orderId: `teste-${pending ? "pendente" : "pago"}-${Date.now()}`,
+    const isTest = utmifyTestOnly(data.status, data.registerPending);
+    const orderId = `aidex-teste-${pending ? "pendente" : "pago"}-${Date.now()}`;
+    const bundle = getBundle("30");
+    const result = await sendUtmifyOrder({
+      isTest,
+      orderId,
       status: data.status,
       createdAt: Date.now(),
       approvedAt: pending ? null : Date.now(),
@@ -57,10 +61,11 @@ export const sendUtmifyTest = createServerFn({ method: "POST" })
         phone: "11999999999",
         document: "52998224725",
       },
-      products: [{ id: "60", name: "Kit 60 dias", priceInCents: 44730 }],
-      amountCents: 44730,
+      products: [{ id: bundle.id, name: `TESTE AiDEX — ${bundle.name}`, priceInCents: Math.round(bundle.price * 100) }],
+      amountCents: Math.round(bundle.price * 100),
       utm: { utm_source: "teste" },
     });
+    return { ...result, orderId };
   });
 
 /** Reenvia apenas um pedido pendente existente: não cria nem aprova cobrança. */
