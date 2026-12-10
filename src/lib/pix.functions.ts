@@ -16,7 +16,7 @@ import { createPix } from "@/lib/pix-gateway.server";
 import { isPaidStatus } from "@/lib/pix-status";
 import { UPSELL_PRODUCTS, upsellSelection } from "@/lib/upsell";
 import { getRequest } from "@tanstack/react-start/server";
-import { checkoutTotals, CARD_MAX_INSTALLMENTS } from "@/lib/payment-pricing";
+import { checkoutTotals, CARD_MAX_INSTALLMENTS, PUBLIC_PIX_DISCOUNT_ENABLED } from "@/lib/payment-pricing";
 import { getGatewayProductName } from "@/lib/gateway-product.server";
 import { gatewayBumpTitle } from "@/lib/gateway-product";
 import { createLegacyCard, getLegacyPublicKey, LEGACY_API, LEGACY_SDK_URL } from "./legacy.server";
@@ -146,7 +146,7 @@ export const createPixCharge = createServerFn({ method: "POST" })
       products: bundle.price + bumpsTotal(chosenBumps(data).map((b) => b.id)),
       frete: freteOpt.price,
       method: "pix",
-      pixDiscount: await publicPixDiscount(),
+      pixDiscount: PUBLIC_PIX_DISCOUNT_ENABLED,
     });
     const amount = totals.total;
     const { ip, ua } = requestMeta();
@@ -213,13 +213,6 @@ async function isCardEnabled(): Promise<boolean> {
 /** Com o cartão desligado, quem está logado no admin (mesmo navegador) ainda consegue testar. */
 const isAdmin = (pwd?: string) => !!pwd && pwd === process.env["ADMIN_PASSWORD"];
 
-/** O desconto só fica ativo se o cartão estiver liberado e houver chave Legacy. */
-async function publicPixDiscount(): Promise<boolean> {
-  return (
-    (await isCardEnabled().catch(() => false)) && !!(await getLegacyPublicKey().catch(() => null))
-  );
-}
-
 /** Somente a chave pública e os endereços públicos do SDK vão ao checkout. */
 export const getCardConfig = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
@@ -238,7 +231,7 @@ export const getCardConfig = createServerFn({ method: "POST" })
       publicKey: enabled ? publicKey : null,
       sdkUrl: enabled ? LEGACY_SDK_URL : null,
       apiBaseUrl: enabled ? LEGACY_API : null,
-      pixDiscount: publicOn && !!publicKey,
+      pixDiscount: PUBLIC_PIX_DISCOUNT_ENABLED,
     };
   });
 

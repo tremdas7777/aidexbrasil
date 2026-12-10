@@ -16,7 +16,7 @@ import {
   getFrete,
   type FreteId,
 } from "@/lib/pix.functions";
-import { checkoutTotals, PIX_DISCOUNT } from "@/lib/payment-pricing";
+import { checkoutTotals, PIX_DISCOUNT, PUBLIC_PIX_DISCOUNT_ENABLED } from "@/lib/payment-pricing";
 import { threeDSErrorMessage } from "@/lib/legacy-sdk";
 import { savePixSession } from "@/lib/pix-session";
 import { getSessionId, getStoredUtms } from "@/lib/tracking";
@@ -183,8 +183,8 @@ function Page() {
   const freteOpt = getFrete(frete);
   const freteValue = freteOpt.price;
   const products = bundle.price + bumpsTotal(bumps);
-  // Desconto do Pix só depois de liberar o cartão no admin (o servidor aplica a mesma regra).
-  const [pixDiscountOn, setPixDiscountOn] = useState(false);
+  // Regra pública compartilhada com a cobrança; o cartão não controla o desconto do Pix.
+  const pixDiscountOn = PUBLIC_PIX_DISCOUNT_ENABLED;
   const pixT = checkoutTotals({
     products,
     frete: freteValue,
@@ -205,7 +205,6 @@ function Page() {
     cardConfigFn({ data: { adminPassword: adminPwd() } })
       .then((c) => {
         setCardEnabled(c.enabled);
-        setPixDiscountOn(c.pixDiscount);
         setCardKey(c.publicKey);
         setLegacyApi(c.apiBaseUrl);
       })

@@ -3,13 +3,14 @@
  * Preço de tabela = cartão. Pix tem desconto sobre os produtos (o frete não entra no desconto).
  */
 export const PIX_DISCOUNT = 0.1;
+export const PUBLIC_PIX_DISCOUNT_ENABLED = true;
 export const CARD_MAX_INSTALLMENTS = 1;
 
 export type PayMethod = "pix" | "card";
 
 /**
  * Valores em centavos. `products` = plano + order bump, já sem desconto.
- * `pixDiscount`: o desconto do Pix só vale depois que o cartão é liberado aos clientes no admin.
+ * `pixDiscount`: o checkout público usa PUBLIC_PIX_DISCOUNT_ENABLED, independentemente do cartão.
  */
 export function checkoutTotals(o: {
   products: number;
